@@ -1,0 +1,49 @@
+import sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+
+import pytest
+import pandas as pd
+from unittest.mock import patch, MagicMock
+from agents.sandbox_agent import SandboxAgent
+
+
+@pytest.fixture
+def data_setup(tmp_path):
+    df = pd.DataFrame({
+        "product": ["A", "B", "C"],
+        "revenue": [100, 200, 300],
+        "cost": [50, 120, 180],
+    })
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    chart_dir = tmp_path / "charts"
+    chart_dir.mkdir()
+    pkl_path = data_dir / "sales.pkl"
+    df.to_pickle(pkl_path)
+    return {
+        "data_files": {"sales": str(pkl_path)},
+        "data_dir": str(data_dir),
+        "chart_dir": str(chart_dir),
+    }
+
+
+def test_sandbox_agent_init(data_setup):
+    agent = SandboxAgent(
+        data_files=data_setup["data_files"],
+        data_dir=data_setup["data_dir"],
+        chart_dir=data_setup["chart_dir"],
+    )
+    assert agent.data_files == data_setup["data_files"]
+    assert agent.max_retries == 3
+
+
+@patch("agents.sandbox_agent.openai_client")
+def test_sandbox_agent_builds_system_prompt(mock_client, data_setup):
+    agent = SandboxAgent(
+        data_files=data_setup["data_files"],
+        data_dir=data_setup["data_dir"],
+        chart_dir=data_setup["chart_dir"],
+    )
+    prompt = agent._build_system_prompt()
+    assert "sales" in prompt
+    assert "DATA_FILES" in prompt
