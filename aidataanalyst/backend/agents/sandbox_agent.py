@@ -1,7 +1,10 @@
 import json
+import logging
 from openai import OpenAI
 from sandbox.executor import execute_code, ExecutionResult
 from models.schemas import AnalysisResult, AnalysisStep
+
+logger = logging.getLogger(__name__)
 
 openai_client: OpenAI | None = None
 
@@ -14,26 +17,27 @@ def _get_openai_client() -> OpenAI:
 
 SYSTEM_PROMPT_TEMPLATE = """You are an autonomous data analysis agent running inside a sandboxed Python environment.
 
-You have access to the following dataframes (loaded via pickle):
 {data_description}
 
-To analyze data, respond with a JSON object:
+You MUST respond with a JSON object in one of these two formats:
+
+To execute Python code:
 {{"action": "execute", "description": "what this step does", "code": "python code here"}}
 
+To finish and report findings:
+{{"action": "done", "summary": "your findings in markdown", "chart_paths": []}}
+
 The code has access to:
-- DATA_FILES: dict mapping names to pickle paths. Load with: pd.read_pickle(DATA_FILES["name"])
+- DATA_FILES: dict mapping names to file paths (pickle or text). Load dataframes with: pd.read_pickle(DATA_FILES["name"]). Load text with: open(DATA_FILES["name"]).read()
 - CHART_DIR: directory to save charts. Save with: plt.savefig(CHART_DIR + '/chart_name.png')
 - Pre-installed: pandas, numpy, matplotlib, seaborn, scipy
 
-When you have gathered enough information, respond with:
-{{"action": "done", "summary": "your findings in markdown", "chart_paths": ["list of chart filenames you saved"]}}
-
-Rules:
-- Always load dataframes using DATA_FILES, never hardcode paths
-- Use matplotlib with Agg backend: matplotlib.use('Agg')
-- Save all charts to CHART_DIR
-- Be thorough: check data types, missing values, distributions, correlations
-- If code errors, read the error and fix it
+IMPORTANT RULES:
+- Always load data using DATA_FILES, never hardcode paths
+- Use matplotlib with Agg backend: import matplotlib; matplotlib.use('Agg')
+- Complete your analysis in 3-5 steps, then respond with action "done"
+- If code errors, fix it once. If it errors again, move on and summarize what you found so far
+- You MUST eventually respond with action "done" — never keep executing indefinitely
 """
 
 
@@ -55,10 +59,13 @@ class SandboxAgent:
         self.messages: list[dict] = []
 
     def _build_system_prompt(self) -> str:
-        data_desc = "\n".join(
-            f"- {name}: load with pd.read_pickle(DATA_FILES[\"{name}\"])"
-            for name in self.data_files
-        )
+        lines = []
+        for name, path in self.data_files.items():
+            if path.endswith(".pkl"):
+                lines.append(f"- {name}: DataFrame — load with pd.read_pickle(DATA_FILES[\"{name}\"])")
+            else:
+                lines.append(f"- {name}: Text file — load with open(DATA_FILES[\"{name}\"]).read()")
+        data_desc = "Available data files:\n" + "\n".join(lines) if lines else "No data files available."
         return SYSTEM_PROMPT_TEMPLATE.format(data_description=data_desc)
 
     async def analyze(self, task: str, on_status=None) -> AnalysisResult:
@@ -69,6 +76,13 @@ class SandboxAgent:
 
         max_iterations = 10
         for i in range(max_iterations):
+            # Nudge to finish if running too long
+            if i >= 7:
+                self.messages.append({
+                    "role": "user",
+                    "content": "You are running out of steps. Please respond with action 'done' and summarize your findings now."
+                })
+
             client = _get_openai_client()
             response = client.chat.completions.create(
                 model=self.model,
@@ -76,11 +90,13 @@ class SandboxAgent:
                 response_format={"type": "json_object"},
             )
             content = response.choices[0].message.content
+            logger.info(f"Sandbox agent iteration {i+1}: {content[:200]}")
             self.messages.append({"role": "assistant", "content": content})
 
             try:
                 action = json.loads(content)
             except json.JSONDecodeError:
+                logger.warning(f"Invalid JSON from LLM: {content[:200]}")
                 self.messages.append({"role": "user", "content": "Invalid JSON. Respond with valid JSON."})
                 continue
 
@@ -115,6 +131,10 @@ class SandboxAgent:
 
                 feedback = f"Output:\n{result.stdout}" if result.success else f"Error:\n{result.stderr}"
                 self.messages.append({"role": "user", "content": feedback})
+            else:
+                # Unknown action — ask to use correct format
+                logger.warning(f"Unknown action: {action.get('action')}")
+                self.messages.append({"role": "user", "content": "Unknown action. Use 'execute' or 'done'."})
 
         return AnalysisResult(
             summary="Analysis reached maximum iterations.",

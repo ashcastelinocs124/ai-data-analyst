@@ -1,5 +1,8 @@
 import os
 import tempfile
+from dotenv import load_dotenv
+
+load_dotenv(os.path.join(os.path.dirname(__file__), '..', '.env'))
 from fastapi import FastAPI, UploadFile, File, HTTPException, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -60,6 +63,16 @@ async def upload_file_endpoint(file: UploadFile = File(...)):
             sheets = pd.read_excel(tmp_path, sheet_name=None)
             for sheet_name, df in sheets.items():
                 session_manager.store_dataframe(session_id, sheet_name, df)
+    elif parsed.text_content:
+        # For PPT/PDF: store text content as a text file the agent can read
+        name = os.path.splitext(file.filename or "data")[0]
+        text_path = os.path.join(
+            session_manager.get_data_dir(session_id), f"{name}.txt"
+        )
+        with open(text_path, "w") as f:
+            f.write(parsed.text_content)
+        state = session_manager.get_session(session_id)
+        state.dataframe_paths[name] = text_path
 
     session_manager.add_file(session_id, parsed)
     os.unlink(tmp_path)

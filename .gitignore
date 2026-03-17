@@ -3,3 +3,5 @@ venv/
 .next/
 __pycache__/
 .env
+.claude/
+traceability.md
