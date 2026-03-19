@@ -47,3 +47,15 @@ def test_sandbox_agent_builds_system_prompt(mock_client, data_setup):
     prompt = agent._build_system_prompt()
     assert "sales" in prompt
     assert "DATA_FILES" in prompt
+
+
+@patch("agents.sandbox_agent.openai_client")
+def test_sandbox_agent_accepts_custom_executor(mock_client, data_setup):
+    mock_executor = MagicMock()
+    agent = SandboxAgent(
+        data_files=data_setup["data_files"],
+        data_dir=data_setup["data_dir"],
+        chart_dir=data_setup["chart_dir"],
+        executor=mock_executor,
+    )
+    assert agent.executor is mock_executor

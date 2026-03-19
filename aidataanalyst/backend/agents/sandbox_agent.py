@@ -49,12 +49,15 @@ class SandboxAgent:
         chart_dir: str,
         model: str = "gpt-4o",
         max_retries: int = 3,
+        executor=None,
     ):
         self.data_files = data_files
         self.data_dir = data_dir
         self.chart_dir = chart_dir
         self.model = model
         self.max_retries = max_retries
+        self.executor = executor
+        self._data_loaded = False
         self.steps: list[AnalysisStep] = []
         self.messages: list[dict] = []
 
@@ -114,12 +117,15 @@ class SandboxAgent:
                 if on_status:
                     await on_status(f"Step {i + 1}: {description}")
 
-                result = execute_code(
-                    code=code,
-                    data_dir=self.data_dir,
-                    data_files=self.data_files,
-                    chart_dir=self.chart_dir,
-                )
+                if self.executor:
+                    result = await self.executor.execute_code(code)
+                else:
+                    result = execute_code(
+                        code=code,
+                        data_dir=self.data_dir,
+                        data_files=self.data_files,
+                        chart_dir=self.chart_dir,
+                    )
 
                 step = AnalysisStep(
                     description=description,
