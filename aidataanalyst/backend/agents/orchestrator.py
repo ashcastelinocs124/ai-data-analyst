@@ -1,4 +1,6 @@
 from agents.sandbox_agent import SandboxAgent
+from colab.client import ColabMCPClient
+from colab.executor import ColabExecutor
 from sessions.manager import SessionManager
 from models.schemas import AnalysisResult
 
@@ -7,6 +9,18 @@ class OrchestratorAgent:
     def __init__(self, session_manager: SessionManager, model: str = "gpt-4o"):
         self.session_manager = session_manager
         self.model = model
+        self._colab_clients: dict[str, ColabMCPClient] = {}
+
+    async def _get_executor(self, session_id: str) -> ColabExecutor:
+        """Create (and connect) a ColabMCPClient for this session if needed,
+        then return a ColabExecutor wrapping it."""
+        if session_id not in self._colab_clients:
+            client = ColabMCPClient()
+            await client.connect()
+            self._colab_clients[session_id] = client
+
+        chart_dir = self.session_manager.get_chart_dir(session_id)
+        return ColabExecutor(client=self._colab_clients[session_id], chart_dir=chart_dir)
 
     async def handle_upload(self, session_id: str, on_status=None) -> AnalysisResult:
         state = self.session_manager.get_session(session_id)
@@ -24,11 +38,13 @@ class OrchestratorAgent:
             "notable patterns or trends, any data quality issues, and actionable insights."
         )
 
+        executor = await self._get_executor(session_id)
         agent = SandboxAgent(
             data_files=data_files,
             data_dir=self.session_manager.get_data_dir(session_id),
             chart_dir=self.session_manager.get_chart_dir(session_id),
             model=self.model,
+            executor=executor,
         )
 
         result = await agent.analyze(task, on_status=on_status)
@@ -53,11 +69,13 @@ class OrchestratorAgent:
             "Answer the question using the available data. Write and execute code to get precise answers."
         )
 
+        executor = await self._get_executor(session_id)
         agent = SandboxAgent(
             data_files=data_files,
             data_dir=self.session_manager.get_data_dir(session_id),
             chart_dir=self.session_manager.get_chart_dir(session_id),
             model=self.model,
+            executor=executor,
         )
 
         result = await agent.analyze(task, on_status=on_status)
