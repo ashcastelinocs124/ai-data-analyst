@@ -2,6 +2,7 @@ import json
 import logging
 from openai import OpenAI
 from sandbox.executor import execute_code, ExecutionResult
+from colab.preamble import build_data_preamble
 from models.schemas import AnalysisResult, AnalysisStep
 
 logger = logging.getLogger(__name__)
@@ -40,6 +41,31 @@ IMPORTANT RULES:
 - You MUST eventually respond with action "done" — never keep executing indefinitely
 """
 
+COLAB_SYSTEM_PROMPT_TEMPLATE = """You are an autonomous data analysis agent running inside a Google Colab Jupyter notebook with a persistent kernel (variables persist between steps).
+
+{data_description}
+
+You MUST respond with a JSON object in one of these two formats:
+
+To execute Python code:
+{{"action": "execute", "description": "what this step does", "code": "python code here"}}
+
+To finish and report findings:
+{{"action": "done", "summary": "your findings in markdown", "chart_paths": []}}
+
+The code runs in a Colab notebook environment:
+- DATA_FILES: dict mapping names to inline data strings. The first step should load data from DATA_FILES; subsequent steps can use variables already in memory.
+- To display charts use plt.show() or display(fig) — do NOT save figures to disk
+- Pre-installed: pandas, numpy, matplotlib, seaborn, scipy, plotly
+
+IMPORTANT RULES:
+- The first step should load data from DATA_FILES into DataFrames; subsequent steps can reuse those variables directly
+- Use plt.show() or display(fig) to render visualizations
+- Complete your analysis in 3-5 steps, then respond with action "done"
+- If code errors, fix it once. If it errors again, move on and summarize what you found so far
+- You MUST eventually respond with action "done" — never keep executing indefinitely
+"""
+
 
 class SandboxAgent:
     def __init__(
@@ -63,13 +89,22 @@ class SandboxAgent:
 
     def _build_system_prompt(self) -> str:
         lines = []
-        for name, path in self.data_files.items():
-            if path.endswith(".pkl"):
-                lines.append(f"- {name}: DataFrame — load with pd.read_pickle(DATA_FILES[\"{name}\"])")
-            else:
-                lines.append(f"- {name}: Text file — load with open(DATA_FILES[\"{name}\"]).read()")
-        data_desc = "Available data files:\n" + "\n".join(lines) if lines else "No data files available."
-        return SYSTEM_PROMPT_TEMPLATE.format(data_description=data_desc)
+        if self.executor:
+            for name, path in self.data_files.items():
+                if path.endswith(".pkl"):
+                    lines.append(f"- {name}: DataFrame — loaded into variable `{name}` from DATA_FILES[\"{name}\"]")
+                else:
+                    lines.append(f"- {name}: Text — available as DATA_FILES[\"{name}\"]")
+            data_desc = "Available data files:\n" + "\n".join(lines) if lines else "No data files available."
+            return COLAB_SYSTEM_PROMPT_TEMPLATE.format(data_description=data_desc)
+        else:
+            for name, path in self.data_files.items():
+                if path.endswith(".pkl"):
+                    lines.append(f"- {name}: DataFrame — load with pd.read_pickle(DATA_FILES[\"{name}\"])")
+                else:
+                    lines.append(f"- {name}: Text file — load with open(DATA_FILES[\"{name}\"]).read()")
+            data_desc = "Available data files:\n" + "\n".join(lines) if lines else "No data files available."
+            return SYSTEM_PROMPT_TEMPLATE.format(data_description=data_desc)
 
     async def analyze(self, task: str, on_status=None) -> AnalysisResult:
         self.messages = [
@@ -118,7 +153,12 @@ class SandboxAgent:
                     await on_status(f"Step {i + 1}: {description}")
 
                 if self.executor:
-                    result = await self.executor.execute_code(code)
+                    full_code = code
+                    if not self._data_loaded:
+                        preamble = build_data_preamble(self.data_files)
+                        full_code = preamble + "\n" + code
+                        self._data_loaded = True
+                    result = await self.executor.execute_code(full_code)
                 else:
                     result = execute_code(
                         code=code,
