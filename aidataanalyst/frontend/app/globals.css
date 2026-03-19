@@ -1,26 +1,116 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-background: #071210;
+  --color-foreground: #d4e8db;
+  --font-sans: var(--font-body);
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #071210;
+  color: #d4e8db;
+  font-family: var(--font-body), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ---- Nebula background (dark sage) ---- */
+.nebula-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 40%, rgba(16, 90, 60, 0.4) 0%, transparent 70%),
+    radial-gradient(ellipse 50% 80% at 20% 60%, rgba(10, 70, 50, 0.3) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 50% at 80% 30%, rgba(34, 130, 90, 0.18) 0%, transparent 55%),
+    radial-gradient(ellipse 40% 40% at 60% 70%, rgba(52, 160, 110, 0.1) 0%, transparent 50%),
+    radial-gradient(ellipse 90% 90% at 50% 50%, rgba(7, 18, 16, 0.95) 0%, #071210 100%);
+  animation: nebulaShift 20s ease-in-out infinite alternate;
+}
+
+.nebula-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 45% 35% at 30% 45%, rgba(34, 130, 90, 0.12) 0%, transparent 70%),
+    radial-gradient(ellipse 35% 45% at 70% 55%, rgba(20, 100, 70, 0.1) 0%, transparent 60%);
+  animation: nebulaShift 25s ease-in-out 3s infinite alternate-reverse;
+  mix-blend-mode: screen;
+}
+
+.nebula-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 100% 100% at 50% 100%, #071210 0%, transparent 50%);
+}
+
+@keyframes nebulaShift {
+  0% {
+    transform: scale(1) translate(0, 0);
+  }
+  33% {
+    transform: scale(1.03) translate(-1%, 1%);
+  }
+  66% {
+    transform: scale(0.98) translate(1%, -0.5%);
+  }
+  100% {
+    transform: scale(1.02) translate(-0.5%, 0.5%);
+  }
+}
+
+@keyframes streak {
+  0%, 100% {
+    opacity: 0;
+    transform: translateX(-40px) rotate(var(--tw-rotate, 0));
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(40px) rotate(var(--tw-rotate, 0));
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ---- Scrollbar ---- */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #071210;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(34, 130, 90, 0.3);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 130, 90, 0.5);
+}
+
+/* ---- Fade in animation ---- */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---- Selection ---- */
+::selection {
+  background: rgba(34, 197, 94, 0.3);
+  color: white;
 }

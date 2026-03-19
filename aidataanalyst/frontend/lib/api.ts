@@ -2,6 +2,12 @@ import type { UploadResponse, AnalysisResult, ChatMessage, SessionState } from "
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+export async function createSession(): Promise<{ session_id: string }> {
+  const res = await fetch(`${API_BASE}/api/session`, { method: "POST" });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
 export async function uploadFile(file: File): Promise<UploadResponse> {
   const formData = new FormData();
   formData.append("file", file);

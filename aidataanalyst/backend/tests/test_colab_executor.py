@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from colab.executor import ColabExecutor
-from sandbox.executor import ExecutionResult
+from models.schemas import ExecutionResult
 
 
 # ---------------------------------------------------------------------------

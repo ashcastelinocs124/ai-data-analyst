@@ -9,7 +9,7 @@ interface ChartDisplayProps {
 
 export default function ChartDisplay({ sessionId, filename }: ChartDisplayProps) {
   return (
-    <div className="rounded-lg overflow-hidden border border-gray-200">
+    <div className="rounded-xl overflow-hidden border border-gray-200 bg-white shadow-sm">
       <img
         src={chartUrl(sessionId, filename)}
         alt="Analysis chart"

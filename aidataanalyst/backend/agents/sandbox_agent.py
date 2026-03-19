@@ -1,7 +1,8 @@
 import json
 import logging
+import os
 from openai import OpenAI
-from sandbox.executor import execute_code, ExecutionResult
+from models.schemas import ExecutionResult
 from colab.preamble import build_data_preamble
 from models.schemas import AnalysisResult, AnalysisStep
 
@@ -73,7 +74,7 @@ class SandboxAgent:
         data_files: dict[str, str],
         data_dir: str,
         chart_dir: str,
-        model: str = "gpt-4o",
+        model: str = "gpt-5",
         max_retries: int = 3,
         executor=None,
     ):
@@ -86,6 +87,7 @@ class SandboxAgent:
         self._data_loaded = False
         self.steps: list[AnalysisStep] = []
         self.messages: list[dict] = []
+        self._collected_chart_paths: list[str] = []
 
     def _build_system_prompt(self) -> str:
         lines = []
@@ -139,10 +141,11 @@ class SandboxAgent:
                 continue
 
             if action.get("action") == "done":
+                chart_filenames = [os.path.basename(p) for p in self._collected_chart_paths]
                 return AnalysisResult(
                     summary=action.get("summary", "Analysis complete."),
                     steps=self.steps,
-                    chart_paths=action.get("chart_paths", []),
+                    chart_paths=chart_filenames,
                 )
 
             if action.get("action") == "execute":
@@ -152,20 +155,15 @@ class SandboxAgent:
                 if on_status:
                     await on_status(f"Step {i + 1}: {description}")
 
-                if self.executor:
-                    full_code = code
-                    if not self._data_loaded:
-                        preamble = build_data_preamble(self.data_files)
-                        full_code = preamble + "\n" + code
-                        self._data_loaded = True
-                    result = await self.executor.execute_code(full_code)
-                else:
-                    result = execute_code(
-                        code=code,
-                        data_dir=self.data_dir,
-                        data_files=self.data_files,
-                        chart_dir=self.chart_dir,
-                    )
+                full_code = code
+                if not self._data_loaded:
+                    preamble = build_data_preamble(self.data_files)
+                    full_code = preamble + "\n" + code
+                    self._data_loaded = True
+                result = await self.executor.execute_code(full_code)
+
+                if result.chart_paths:
+                    self._collected_chart_paths.extend(result.chart_paths)
 
                 step = AnalysisStep(
                     description=description,
@@ -182,8 +180,9 @@ class SandboxAgent:
                 logger.warning(f"Unknown action: {action.get('action')}")
                 self.messages.append({"role": "user", "content": "Unknown action. Use 'execute' or 'done'."})
 
+        chart_filenames = [os.path.basename(p) for p in self._collected_chart_paths]
         return AnalysisResult(
             summary="Analysis reached maximum iterations.",
             steps=self.steps,
-            chart_paths=[],
+            chart_paths=chart_filenames,
         )

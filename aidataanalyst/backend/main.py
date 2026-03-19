@@ -17,7 +17,7 @@ app = FastAPI(title="AI Data Analyst")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -36,6 +36,12 @@ class AskRequest(BaseModel):
 @app.get("/health")
 async def health():
     return {"status": "ok"}
+
+
+@app.post("/api/session")
+async def create_session():
+    session_id = session_manager.create_session()
+    return {"session_id": session_id}
 
 
 @app.post("/api/upload")
@@ -80,6 +86,14 @@ async def upload_file_endpoint(file: UploadFile = File(...)):
     return {"session_id": session_id, "file": parsed.model_dump()}
 
 
+@app.post("/api/suggest/{session_id}")
+async def suggest(session_id: str):
+    state = session_manager.get_session(session_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return await orchestrator.generate_suggestions(session_id)
+
+
 @app.post("/api/analyze/{session_id}")
 async def analyze(session_id: str):
     state = session_manager.get_session(session_id)
@@ -118,8 +132,12 @@ async def get_session(session_id: str):
 
 @app.get("/api/charts/{session_id}/{filename}")
 async def get_chart(session_id: str, filename: str):
+    if ".." in filename or "/" in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
     chart_dir = session_manager.get_chart_dir(session_id)
-    path = os.path.join(chart_dir, filename)
+    path = os.path.realpath(os.path.join(chart_dir, filename))
+    if not path.startswith(os.path.realpath(chart_dir)):
+        raise HTTPException(status_code=403, detail="Access denied")
     if not os.path.exists(path):
         raise HTTPException(status_code=404, detail="Chart not found")
     return FileResponse(path, media_type="image/png")

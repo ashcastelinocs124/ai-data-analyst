@@ -4,7 +4,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import io
 import json
 import pytest
-from unittest.mock import patch, MagicMock
+from types import SimpleNamespace
+from unittest.mock import patch, MagicMock, AsyncMock
 from fastapi.testclient import TestClient
 from main import app
 
@@ -14,13 +15,28 @@ def client():
     return TestClient(app)
 
 
+@patch("agents.orchestrator.ColabMCPClient")
 @patch("agents.sandbox_agent.openai_client")
-def test_full_flow_upload_analyze_ask(mock_openai, client):
+def test_full_flow_upload_analyze_ask(mock_openai, mock_colab_cls, client):
+    # Mock the Colab MCP client
+    mock_colab_instance = AsyncMock()
+    mock_colab_cls.return_value = mock_colab_instance
+
+    # ColabExecutor calls client.execute_code() which must return output items
+    # The SandboxAgent generates code, ColabExecutor wraps it, so we need to
+    # return text outputs that match what the LLM expects as feedback
+    mock_colab_instance.execute_code.side_effect = [
+        # Response 1: analyze step - describe data
+        [SimpleNamespace(type="text", text="       name   age     city  salary\ncount     4     4        4       4\nmean    NaN  29.5      NaN   79000")],
+        # Response 2: ask step - average salary
+        [SimpleNamespace(type="text", text="79000.0")],
+    ]
+
     responses = [
         MagicMock(choices=[MagicMock(message=MagicMock(content=json.dumps({
             "action": "execute",
             "description": "Load and describe data",
-            "code": "import pandas as pd\ndf = pd.read_pickle(DATA_FILES['sample'])\nprint(df.describe())",
+            "code": "import pandas as pd\ndf = pd.read_csv(StringIO(DATA_FILES['sample']))\nprint(df.describe())",
         })))]),
         MagicMock(choices=[MagicMock(message=MagicMock(content=json.dumps({
             "action": "done",
@@ -30,7 +46,7 @@ def test_full_flow_upload_analyze_ask(mock_openai, client):
         MagicMock(choices=[MagicMock(message=MagicMock(content=json.dumps({
             "action": "execute",
             "description": "Calculate average salary",
-            "code": "import pandas as pd\ndf = pd.read_pickle(DATA_FILES['sample'])\nprint(df['salary'].mean())",
+            "code": "print(df['salary'].mean())",
         })))]),
         MagicMock(choices=[MagicMock(message=MagicMock(content=json.dumps({
             "action": "done",
@@ -61,3 +77,7 @@ def test_full_flow_upload_analyze_ask(mock_openai, client):
     )
     assert ask_resp.status_code == 200
     assert "79,000" in ask_resp.json()["summary"]
+
+    # Verify Colab was used
+    mock_colab_instance.connect.assert_called()
+    assert mock_colab_instance.execute_code.call_count == 2

@@ -14,14 +14,16 @@ export default function MessageBubble({ role, content, charts, sessionId }: Mess
   return (
     <div className={`flex ${role === "user" ? "justify-end" : "justify-start"} mb-4`}>
       <div
-        className={`max-w-[80%] rounded-lg px-4 py-3 ${
-          role === "user" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-900"
+        className={`max-w-[85%] rounded-2xl px-4 py-3 ${
+          role === "user"
+            ? "bg-emerald-50 border border-emerald-100 rounded-tr-sm text-gray-800"
+            : "bg-gray-50 border border-gray-100 rounded-tl-sm text-gray-800"
         }`}
       >
-        <div className="prose prose-sm max-w-none">
+        <div className="prose prose-sm max-w-none prose-p:text-gray-700 prose-strong:text-gray-900 prose-headings:text-gray-900 prose-code:text-emerald-700 prose-code:bg-emerald-50 prose-code:px-1 prose-code:rounded prose-pre:bg-gray-900 prose-pre:text-gray-100 prose-pre:border prose-pre:border-gray-200 prose-li:text-gray-700 prose-a:text-emerald-600">
           <ReactMarkdown>{content}</ReactMarkdown>
         </div>
-        {charts.length > 0 && (
+        {charts && charts.length > 0 && (
           <div className="mt-3 space-y-2">
             {charts.map((chart, i) => (
               <ChartDisplay key={i} sessionId={sessionId} filename={chart} />

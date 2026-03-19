@@ -1,5 +1,14 @@
+from dataclasses import dataclass, field
 from pydantic import BaseModel
 from typing import Any
+
+
+@dataclass
+class ExecutionResult:
+    success: bool
+    stdout: str
+    stderr: str
+    chart_paths: list[str] = field(default_factory=list)
 
 
 class FileMetadata(BaseModel):

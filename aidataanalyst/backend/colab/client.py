@@ -6,6 +6,8 @@ using the MCP Python SDK.
 
 from __future__ import annotations
 
+import os
+
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -29,7 +31,16 @@ class ColabMCPClient:
         """Spawn the colab-mcp subprocess and establish an MCP session."""
         server_params = StdioServerParameters(
             command="uvx",
-            args=["colab-mcp"],
+            args=[
+                "--from", "git+https://github.com/googlecolab/colab-mcp",
+                "colab-mcp",
+                "--enable-runtime",
+                "--client-oauth-config", os.environ.get(
+                    "COLAB_MCP_OAUTH_CONFIG",
+                    os.path.expanduser("~/.config/colab-mcp/colab-mcp-oauth-config.json"),
+                ),
+            ],
+            env={"OAUTHLIB_RELAX_TOKEN_SCOPE": "1"},
         )
 
         self._stdio_context = stdio_client(server_params)

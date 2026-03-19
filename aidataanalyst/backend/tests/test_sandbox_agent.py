@@ -5,7 +5,7 @@ import pytest
 import pandas as pd
 from unittest.mock import patch, MagicMock, AsyncMock
 from agents.sandbox_agent import SandboxAgent
-from sandbox.executor import ExecutionResult
+from models.schemas import ExecutionResult
 
 
 @pytest.fixture
