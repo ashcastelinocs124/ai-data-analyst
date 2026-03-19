@@ -20,8 +20,12 @@ def test_orchestrator_init(session_manager):
 
 
 @pytest.mark.asyncio
+@patch("agents.orchestrator.ColabMCPClient")
 @patch("agents.orchestrator.SandboxAgent")
-async def test_orchestrator_handle_upload(MockSandboxAgent, session_manager):
+async def test_orchestrator_handle_upload(MockSandboxAgent, mock_client_cls, session_manager):
+    mock_client = AsyncMock()
+    mock_client_cls.return_value = mock_client
+
     mock_instance = MagicMock()
     mock_instance.analyze = AsyncMock(return_value=AnalysisResult(
         summary="Found 3 rows", steps=[], chart_paths=[]
@@ -38,8 +42,12 @@ async def test_orchestrator_handle_upload(MockSandboxAgent, session_manager):
 
 
 @pytest.mark.asyncio
+@patch("agents.orchestrator.ColabMCPClient")
 @patch("agents.orchestrator.SandboxAgent")
-async def test_orchestrator_handle_question(MockSandboxAgent, session_manager):
+async def test_orchestrator_handle_question(MockSandboxAgent, mock_client_cls, session_manager):
+    mock_client = AsyncMock()
+    mock_client_cls.return_value = mock_client
+
     mock_instance = MagicMock()
     mock_instance.analyze = AsyncMock(return_value=AnalysisResult(
         summary="Average is 42", steps=[], chart_paths=[]
@@ -50,3 +58,28 @@ async def test_orchestrator_handle_question(MockSandboxAgent, session_manager):
     session_id = session_manager.create_session()
     result = await agent.handle_question(session_id, "What is the average?")
     assert "42" in result.summary
+
+
+@pytest.mark.asyncio
+@patch("agents.orchestrator.ColabMCPClient")
+@patch("agents.sandbox_agent.openai_client")
+async def test_orchestrator_creates_colab_executor(mock_openai, mock_client_cls, session_manager):
+    from sandbox.executor import ExecutionResult
+
+    mock_client = AsyncMock()
+    mock_client.execute_code.return_value = [MagicMock(type="text", text="ok")]
+    mock_client_cls.return_value = mock_client
+
+    mock_openai.chat.completions.create.side_effect = [
+        MagicMock(choices=[MagicMock(message=MagicMock(content='{"action":"done","summary":"Done.","chart_paths":[]}'))]),
+    ]
+
+    sm = session_manager
+    session_id = sm.create_session()
+    df = pd.DataFrame({"x": [1, 2, 3]})
+    sm.store_dataframe(session_id, "test", df)
+
+    orch = OrchestratorAgent(session_manager=sm)
+    result = await orch.handle_upload(session_id)
+    assert result.summary == "Done."
+    mock_client.connect.assert_called_once()
