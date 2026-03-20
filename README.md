@@ -1,4 +1,4 @@
-# Sage — AI Data Analyst
+# Sage — AI Business Analyst
 
 An agentic data analyst that ingests any data format (CSV, Excel, PowerPoint, PDF), runs autonomous Python analysis on Google Colab, generates charts, and answers follow-up questions in natural language.
 
